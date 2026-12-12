@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -25,6 +26,8 @@ from .time_format import format_ms
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 DEFAULT_VOLUME = 80
+SETTINGS_FOLDER = "last_folder"
+SETTINGS_VOLUME = "volume"
 
 
 class MainWindow(QMainWindow):
@@ -112,10 +115,18 @@ class MainWindow(QMainWindow):
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
 
         self.volume_slider.valueChanged.connect(self._on_volume_changed)
-        self.volume_slider.setValue(DEFAULT_VOLUME)
-        self._on_volume_changed(self.volume_slider.value())
+
+        # Keyboard shortcuts
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            shortcut = QShortcut(QKeySequence(key), self.file_list)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(self.play_selected)
+        space = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
+        space.activated.connect(self.toggle_play_pause)
 
         self._update_buttons()
+        self._restore_settings()
+        self.file_list.setFocus()
 
     # ----------------------------------------------------------------- folder
     def choose_folder(self) -> None:
@@ -149,6 +160,19 @@ class MainWindow(QMainWindow):
         self.player.load_and_play(path)
         self._update_buttons()
         self.statusBar().showMessage(f"Playing {path.name}")
+
+    def play_selected(self) -> None:
+        item = self.file_list.currentItem()
+        if item is not None:
+            self.play_item(item)
+
+    def toggle_play_pause(self) -> None:
+        if self.player.playback_state() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        elif self.player.has_media:
+            self.player.play()
+        else:
+            self.play_selected()
 
     def show_error(self, message: str) -> None:
         self.statusBar().showMessage(message)
@@ -199,3 +223,27 @@ class MainWindow(QMainWindow):
     def _on_volume_changed(self, percent: int) -> None:
         self.player.set_volume(percent)
         self.volume_value_label.setText(f"{percent}%")
+
+    # --------------------------------------------------------------- settings
+    def _settings(self) -> QSettings:
+        return QSettings()
+
+    def _restore_settings(self) -> None:
+        settings = self._settings()
+        volume = settings.value(SETTINGS_VOLUME, DEFAULT_VOLUME, type=int)
+        self.volume_slider.setValue(volume)
+        self._on_volume_changed(self.volume_slider.value())
+        folder = settings.value(SETTINGS_FOLDER, "", type=str)
+        if folder and Path(folder).is_dir():
+            self.load_folder(folder)
+
+    def _save_settings(self) -> None:
+        settings = self._settings()
+        settings.setValue(SETTINGS_VOLUME, self.volume_slider.value())
+        if self._folder is not None:
+            settings.setValue(SETTINGS_FOLDER, str(self._folder))
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._save_settings()
+        self.player.stop()
+        super().closeEvent(event)

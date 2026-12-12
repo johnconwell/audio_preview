@@ -9,6 +9,7 @@ from audio_preview.main_window import MainWindow
 
 def main() -> int:
     app = QApplication(sys.argv)
+    app.setOrganizationName("AudioPreview")
     app.setApplicationName("Audio Preview")
     window = MainWindow()
     window.show()
