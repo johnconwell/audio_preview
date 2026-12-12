@@ -2,15 +2,15 @@
 
 import sys
 
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication
+
+from audio_preview.main_window import MainWindow
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Audio Preview")
-    window = QMainWindow()
-    window.setWindowTitle("Audio Preview")
-    window.resize(640, 480)
+    window = MainWindow()
     window.show()
     return app.exec()
 
