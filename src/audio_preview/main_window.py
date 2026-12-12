@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QPushButton,
+    QSlider,
     QStyle,
     QVBoxLayout,
     QWidget,
@@ -23,6 +24,7 @@ from .seek_slider import SeekSlider
 from .time_format import format_ms
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
+DEFAULT_VOLUME = 80
 
 
 class MainWindow(QMainWindow):
@@ -71,6 +73,19 @@ class MainWindow(QMainWindow):
         controls_row.addWidget(self.pause_button)
         controls_row.addStretch(1)
 
+        # Volume
+        self.volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setFixedWidth(140)
+        self.volume_slider.setToolTip("Volume")
+        self.volume_value_label = QLabel()
+        self.volume_value_label.setMinimumWidth(
+            self.volume_value_label.fontMetrics().horizontalAdvance("100%")
+        )
+        controls_row.addWidget(QLabel("Volume"))
+        controls_row.addWidget(self.volume_slider)
+        controls_row.addWidget(self.volume_value_label)
+
         layout = QVBoxLayout()
         layout.addLayout(folder_row)
         layout.addWidget(self.file_list, 1)
@@ -95,6 +110,10 @@ class MainWindow(QMainWindow):
         self.player.durationChanged.connect(self._on_duration_changed)
         self.player.positionChanged.connect(self._on_position_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
+
+        self.volume_slider.valueChanged.connect(self._on_volume_changed)
+        self.volume_slider.setValue(DEFAULT_VOLUME)
+        self._on_volume_changed(self.volume_slider.value())
 
         self._update_buttons()
 
@@ -175,3 +194,8 @@ class MainWindow(QMainWindow):
         ):
             self._on_duration_changed(0)
             self._on_position_changed(0)
+
+    # ----------------------------------------------------------------- volume
+    def _on_volume_changed(self, percent: int) -> None:
+        self.player.set_volume(percent)
+        self.volume_value_label.setText(f"{percent}%")
