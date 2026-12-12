@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from .file_scanner import scan_folder
+from .player import PlayerController
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 
@@ -26,6 +27,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Audio Preview")
         self.resize(640, 480)
         self._folder: Path | None = None
+        self.player = PlayerController(self)
 
         # Folder row
         self.choose_folder_button = QPushButton("Choose Folder")
@@ -50,6 +52,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Choose a folder to get started.")
 
         self.choose_folder_button.clicked.connect(self.choose_folder)
+        self.file_list.itemDoubleClicked.connect(self.play_item)
+        self.player.error.connect(self.show_error)
 
     # ----------------------------------------------------------------- folder
     def choose_folder(self) -> None:
@@ -75,3 +79,13 @@ class MainWindow(QMainWindow):
             )
         else:
             self.statusBar().showMessage("No audio files found in this folder.")
+
+    # --------------------------------------------------------------- playback
+    def play_item(self, item: QListWidgetItem) -> None:
+        path = Path(item.data(PATH_ROLE))
+        self.file_list.setCurrentItem(item)
+        self.player.load_and_play(path)
+        self.statusBar().showMessage(f"Playing {path.name}")
+
+    def show_error(self, message: str) -> None:
+        self.statusBar().showMessage(message)
