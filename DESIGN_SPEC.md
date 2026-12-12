@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Audio Preview is a desktop application for auditioning audio files in a folder. This document holds the technical details of the program. At this stage it describes the functional requirements and compares candidate technology stacks; the chosen stack, architecture and implementation details will be added once a stack is selected.
+Audio Preview is a desktop application for auditioning audio files in a folder. This document holds the technical details of the program: requirements, chosen technology, architecture and the implementation plan.
 
 ## 2. Functional Requirements
 
@@ -19,116 +19,157 @@ Audio Preview is a desktop application for auditioning audio files in a folder. 
 
 ### Non-functional goals
 
-- Runs on Windows, macOS and Linux.
+- Primary target is Windows; the code itself stays cross-platform (macOS/Linux can run it from source).
 - Starts quickly and lists folders of several hundred files without noticeable delay.
 - Seeking is accurate to within about one second for all three formats, including variable-bitrate MP3.
-- Simple to build and to distribute to non-technical users.
+- No command-line use is required to run or build the app: everything is driven by double-clicking `run.bat` and `build.bat`.
 
-### Behaviour notes common to every stack
+### Behaviour rules
 
-- While the user drags the seek slider, position updates from the player must not move the slider (avoid "fighting" the user). The seek is applied on release, or throttled during the drag.
-- When a track ends, playback stops, the slider returns to the start (or stays at the end) and the Play button restarts the track.
-- Unreadable or corrupt files produce a non-fatal error message; the list remains usable.
-- The initial version scans only the top level of the chosen folder (no recursion).
+- While the user drags the seek slider, position updates from the player must not move the slider. The seek is applied when the slider is released.
+- When a track ends, playback stops and the slider returns to the start; **Play** restarts the track.
+- Unreadable or corrupt files produce a non-fatal message in the status bar; the list remains usable.
+- Only the top level of the chosen folder is scanned (no recursion). Entries are sorted case-insensitively by file name.
+- Play/Pause are disabled until a file has been loaded.
 
-## 3. Candidate Technology Stacks
+## 3. Technology
 
-### 3.1 Python + PySide6 / PyQt6 (Qt Multimedia)
+| Concern | Choice |
+|---------|--------|
+| Language | Python 3.10 or newer |
+| GUI toolkit | PySide6 (Qt 6, LGPL) – `QtWidgets` |
+| Audio playback | Qt Multimedia: `QMediaPlayer` + `QAudioOutput` (FFmpeg backend in Qt 6.5+) |
+| Packaging | PyInstaller (one-folder build) |
+| Dependency isolation | A local virtual environment in `.venv/`, created automatically by the batch files |
+| Launch / build | `run.bat` and `build.bat` (Windows batch files) |
 
-Qt widgets for the UI (`QListWidget`, `QSlider`, `QPushButton`, `QFileDialog`) and `QMediaPlayer` + `QAudioOutput` for playback.
+PySide6 is pinned to a minimum of 6.5 so that the FFmpeg multimedia backend is the default on all platforms, giving consistent MP3/WAV/OGG decoding and accurate seeking.
 
-**Pros**
-- Very little code: Qt provides the list, sliders, folder dialog and a media player with position/duration signals out of the box.
-- Native-looking UI on all three platforms.
-- Python is quick to write and easy to read.
-- Qt 6 Multimedia uses an FFmpeg backend, giving consistent MP3/WAV/OGG support across platforms.
+## 4. Project Layout
 
-**Cons**
-- Distribution is heavy: packaging with PyInstaller or Nuitka yields 60–150 MB bundles, and macOS code signing/notarisation of such bundles is fiddly.
-- PyQt6 is GPL/commercial; PySide6 (LGPL) avoids that but must be chosen deliberately.
-- Codec availability can still vary with the Qt build and platform backend.
+```
+audio_preview/
+├── README.md               User documentation
+├── DESIGN_SPEC.md          This document
+├── requirements.txt        Runtime dependencies (PySide6)
+├── requirements-dev.txt    Build dependencies (PyInstaller)
+├── run.bat                 Sets up .venv if needed and launches the app
+├── build.bat               Sets up .venv if needed and builds dist\Audio Preview\
+├── audio_preview.spec      PyInstaller build configuration
+├── src/
+│   └── audio_preview/
+│       ├── __init__.py
+│       ├── __main__.py     Entry point: python -m audio_preview
+│       ├── main_window.py  MainWindow: layout and signal wiring
+│       ├── player.py       PlayerController: wraps QMediaPlayer/QAudioOutput
+│       ├── file_scanner.py Folder scanning and extension filtering
+│       └── time_format.py  Millisecond → "mm:ss" / "h:mm:ss" formatting
+└── tests/
+    ├── test_file_scanner.py
+    └── test_time_format.py
+```
 
-### 3.2 Electron (HTML/CSS/JavaScript, Node.js)
+## 5. Architecture
 
-A Chromium window running a web UI; playback through the HTML5 `<audio>` element; folder selection via `dialog.showOpenDialog` and file listing via Node `fs`.
+### 5.1 Components
 
-**Pros**
-- HTML5 audio natively handles MP3, WAV and OGG in Chromium on all platforms, with built-in `currentTime`, `duration` and `volume`.
-- Huge ecosystem and easy, flexible styling.
-- Mature packaging and auto-update tooling (electron-builder, Electron Forge).
+- **`file_scanner.scan_folder(path) -> list[Path]`**: pure function, no Qt. Returns regular files in `path` whose lower-cased suffix is in `{".mp3", ".wav", ".ogg"}`, sorted by `name.casefold()`.
+- **`time_format.format_ms(ms) -> str`**: pure function. Returns `mm:ss`, or `h:mm:ss` for durations of an hour or more. Negative/unknown values render as `00:00`.
+- **`PlayerController(QObject)`**: owns one `QMediaPlayer` and one `QAudioOutput`. Exposes `load_and_play(path)`, `play()`, `pause()`, `seek(ms)`, `set_volume(percent)`, and re-emits `positionChanged`, `durationChanged`, `playbackStateChanged`, `mediaStatusChanged` and an `error(str)` signal. Keeps Qt Multimedia details out of the window code.
+- **`MainWindow(QMainWindow)`**: builds the UI and connects widgets to the controller.
 
-**Cons**
-- Large footprint: ~100–200 MB installers and high memory use for a very small app.
-- Requires care with security settings (context isolation, preload scripts, local file URLs).
-- Two-process model (main/renderer with IPC) adds boilerplate for something this simple.
+### 5.2 Window layout
 
-### 3.3 Tauri (Rust backend + web frontend)
+```
+┌───────────────────────────────────────────────┐
+│ [Choose Folder]  C:\Sounds\Drums               │
+├───────────────────────────────────────────────┤
+│ kick_01.wav                                    │
+│ snare_02.ogg                     (QListWidget) │
+│ hat_loop.mp3                                   │
+├───────────────────────────────────────────────┤
+│ 00:42 ━━━━━━━━━●──────────────────── 02:15     │
+│ [▶ Play] [❚❚ Pause]         Volume ━━━━●──     │
+├───────────────────────────────────────────────┤
+│ Status bar: now playing / errors               │
+└───────────────────────────────────────────────┘
+```
 
-A web UI rendered in the operating system's own WebView, with a small Rust core for the folder dialog and file listing. Playback either in the WebView's `<audio>` element or natively in Rust (e.g. the `rodio` crate with `symphonia` decoders).
+### 5.3 Signal wiring
 
-**Pros**
-- Small binaries (a few MB) and low memory use.
-- Web UI flexibility with a native, secure backend.
-- Rust playback via `rodio`/`symphonia` gives identical format support everywhere.
+| Source | Signal | Handler |
+|--------|--------|---------|
+| Choose Folder button | `clicked` | `QFileDialog.getExistingDirectory` → `scan_folder` → repopulate list; store full path in each item's `Qt.UserRole` |
+| File list | `itemDoubleClicked` | `controller.load_and_play(item path)`; highlight item; show name in status bar |
+| Play button | `clicked` | `controller.play()` |
+| Pause button | `clicked` | `controller.pause()` |
+| Seek slider | `sliderPressed` | set `_dragging = True` |
+| Seek slider | `sliderMoved` | update time label preview only |
+| Seek slider | `sliderReleased` | `controller.seek(value * 1000)`; `_dragging = False` |
+| Volume slider (0–100) | `valueChanged` | `controller.set_volume(value)` → `QAudioOutput.setVolume(value / 100)` |
+| Player | `durationChanged(ms)` | slider range `0 … ms // 1000`; update total-time label |
+| Player | `positionChanged(ms)` | if not `_dragging`: slider value `ms // 1000`; update current-time label |
+| Player | `mediaStatusChanged` | on `EndOfMedia`: stop and reset slider to 0 |
+| Player | `error` | show message in status bar |
 
-**Cons**
-- System WebViews differ: WebKitGTK on Linux and WKWebView on macOS have historically had gaps with OGG Vorbis in `<audio>`, so native Rust playback is likely needed — which means implementing position, seek and volume logic yourself.
-- Requires both Rust and JavaScript toolchains; Rust has a steeper learning curve.
-- Seeking in compressed formats through `rodio` is less mature than in browser or Qt players.
+The seek slider works in whole seconds (FR-6); a click on the slider track should also jump to that position (handled by a small `QSlider` subclass or by applying `setValue` + seek on `actionTriggered`).
 
-### 3.4 C# / .NET (Avalonia UI + LibVLCSharp or NAudio)
+Default volume is 80 %.
 
-Avalonia for a cross-platform XAML UI; LibVLCSharp (cross-platform) or NAudio (Windows-only) for playback.
+## 6. Implementation Plan
 
-**Pros**
-- Strong typing, good tooling, and a clean MVVM structure that suits the slider/time-binding logic.
-- LibVLC plays essentially every audio format and handles seeking robustly.
-- Single-file, self-contained publishing is built in to .NET.
+Each step should leave the app in a runnable state and be committed separately.
 
-**Cons**
-- LibVLC native libraries add ~40–80 MB and must be shipped per platform.
-- NAudio's OGG support needs an extra package and is Windows-only, so it rules out cross-platform use.
-- Avalonia is less widely known than WPF; WPF itself is Windows-only.
+1. **Project skeleton and dependencies**
+   - Create the `src/audio_preview/` package with an empty `__init__.py` and a `__main__.py` that opens an empty `QMainWindow` titled "Audio Preview".
+   - Add `requirements.txt` containing `PySide6>=6.5`, and `.gitignore` entries for `.venv/`, `build/`, `dist/` and `__pycache__/`.
 
-### 3.5 Python + Tkinter + pygame / python-vlc
+2. **`run.bat` – one-click launcher**
+   - Change to the batch file's own folder (`cd /d "%~dp0"`) so it works when double-clicked from Explorer.
+   - Look for Python (`py -3` launcher first, then `python`). If not found, print a clear message telling the user to install Python 3.10+ from python.org with "Add Python to PATH" ticked, then `pause` and exit.
+   - If `.venv\` does not exist, create it (`-m venv .venv`) and install `requirements.txt` into it, printing "First-time setup, this may take a minute…".
+   - Reinstall requirements when `requirements.txt` is newer than a marker file (`.venv\installed.marker`), so dependency changes are picked up automatically.
+   - Launch the app with `.venv\Scripts\pythonw.exe -m audio_preview` (with `src` on `PYTHONPATH`) so no console window stays open.
+   - On any setup failure, keep the console open (`pause`) so the user can read the error.
 
-The standard-library Tkinter UI with a separate audio library.
+3. **File scanning**
+   - Implement `file_scanner.scan_folder` and unit tests covering: extension filtering, upper-case extensions (`.MP3`), ignoring sub-folders, sorting, empty folder, and a non-existent folder (returns empty list).
 
-**Pros**
-- Tkinter ships with Python; no extra GUI dependency.
-- Very approachable for beginners.
+4. **Folder selection and file list (FR-1, FR-2)**
+   - Add the Choose Folder button, folder path label and `QListWidget` to `MainWindow`.
+   - Populate the list from `scan_folder`; show "No audio files found" in the status bar when empty.
 
-**Cons**
-- `pygame.mixer.music` cannot report track duration and has inconsistent seeking across formats (seeking within WAV is unsupported in some versions), making FR-6/FR-7 hard to meet; `mutagen` would be needed for durations.
-- `python-vlc` fixes playback but requires VLC to be installed on the user's machine or bundled.
-- Tkinter looks dated and requires manual work for a polished UI.
+5. **Playback controller and double-click to play (FR-3)**
+   - Implement `PlayerController` around `QMediaPlayer` + `QAudioOutput`.
+   - Wire `itemDoubleClicked` to `load_and_play`; surface player errors in the status bar.
 
-### 3.6 Browser-only web app (no install)
+6. **Play and Pause buttons (FR-4, FR-5)**
+   - Add the buttons; enable them once a file is loaded.
+   - Reflect state: disable Play while playing and Pause while paused/stopped.
 
-A static web page using the File System Access API (`showDirectoryPicker`) or `<input type="file" webkitdirectory>` plus HTML5 `<audio>`.
+7. **Seek slider and time display (FR-6, FR-7)**
+   - Implement `time_format.format_ms` with unit tests (0, 59 s, 61 s, 1 h+, negative).
+   - Add the slider and the two time labels; implement the drag-guard behaviour and end-of-media reset described in §5.3.
 
-**Pros**
-- Nothing to install; launch by opening a URL or a local HTML file.
-- Smallest codebase of all options; trivially cross-platform.
+8. **Volume control (FR-8)**
+   - Add the volume slider with default 80 %, wired to `QAudioOutput.setVolume`.
 
-**Cons**
-- `showDirectoryPicker` works only in Chromium-based browsers; the `webkitdirectory` fallback re-reads the whole folder each time and shows a browser upload prompt.
-- Safari does not play OGG Vorbis in `<audio>`.
-- Feels like a web page rather than a desktop app; no native file associations.
+9. **Polish and manual test pass**
+   - Keyboard support: Enter on a list item plays it; Space toggles play/pause.
+   - Remember the last folder and volume between sessions using `QSettings`.
+   - Manually test with MP3 (CBR and VBR), WAV (16-bit and 24-bit) and OGG Vorbis files, including seeking near the start and end of each, and a deliberately corrupt file.
 
-## 4. Comparison Summary
+10. **`build.bat` – one-click standalone build**
+    - Add `requirements-dev.txt` containing `pyinstaller`.
+    - Add `audio_preview.spec`: one-folder, windowed (no console) build named "Audio Preview", entry point `src/audio_preview/__main__.py`, collecting the PySide6 Qt Multimedia plugins and FFmpeg libraries.
+    - `build.bat` reuses the same Python-detection and `.venv` setup logic as `run.bat` (shared via a small `scripts\setup_env.bat` called from both), installs `requirements-dev.txt`, deletes old `build\` and `dist\` folders, runs `pyinstaller audio_preview.spec --noconfirm`, and finishes with a message pointing to `dist\Audio Preview\Audio Preview.exe` before `pause`.
+    - Verify the built `.exe` runs on a Windows machine without Python installed and plays all three formats.
 
-| Stack | Format support (MP3/WAV/OGG) | Effort | Bundle size | Cross-platform | Native feel |
-|-------|------------------------------|--------|-------------|----------------|-------------|
-| Python + PySide6 | Good (FFmpeg backend) | Low | Large | Yes | Good |
-| Electron | Excellent | Low–Medium | Very large | Yes | Fair |
-| Tauri | Varies by WebView; good with Rust audio | Medium–High | Very small | Yes | Fair–Good |
-| .NET + Avalonia + LibVLC | Excellent | Medium | Large | Yes | Good |
-| Python + Tkinter + pygame/VLC | Partial / external dependency | Low | Medium | Yes | Poor |
-| Browser-only | Good except OGG on Safari | Very low | None | Browser-dependent | Poor |
+11. **Documentation update**
+    - Confirm the README's Quick Start and feature descriptions match the finished app (button names, default volume, keyboard shortcuts).
+    - Update this document with any deviations made during implementation.
 
-## 5. Next Steps
+## 7. Testing
 
-1. Choose a stack. Python + PySide6 and Electron are the lowest-effort options that meet every requirement; Tauri is the best choice if small download size is a priority.
-2. Extend this document with the architecture, module layout, UI wireframe, playback state machine and build/packaging instructions for the chosen stack.
-3. Update the Quick Start in `README.md` to match the actual release artifacts.
+- **Automated:** `pytest` unit tests for `file_scanner` and `time_format` (pure Python, no audio device needed).
+- **Manual:** the playback checklist in step 9, run from source via `run.bat` and again against the PyInstaller build from step 10.

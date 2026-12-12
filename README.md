@@ -1,19 +1,29 @@
 # Audio Preview
 
-Audio Preview is a small desktop app for quickly listening to a folder full of sound files. Pick a folder, and every MP3, WAV and OGG file inside it appears in a list, ready to play with a double-click.
+Audio Preview is a small Windows app for quickly listening to a folder full of sound files. Pick a folder, and every MP3, WAV and OGG file inside it appears in a list, ready to play with a double-click.
 
 It is handy for browsing sample packs, sound effects, voice recordings or music drafts without importing anything into a media library.
 
 ## Quick Start
 
-1. Download the latest Audio Preview release for your operating system (Windows, macOS or Linux).
-2. Unzip the download, if it came as a zip file.
-3. Launch the app:
-   - **Windows:** double-click `Audio Preview.exe`.
-   - **macOS:** double-click `Audio Preview.app`. The first time, you may need to right-click it and choose **Open**.
-   - **Linux:** double-click `Audio Preview`, or run it from your applications menu.
+Audio Preview runs on Windows. You don't need to type any commands.
+
+### Run it
+
+1. Install **Python 3.10 or newer** from [python.org](https://www.python.org/downloads/). During installation, tick **"Add Python to PATH"**.
+2. Download this project (on GitHub, click **Code → Download ZIP**) and unzip it anywhere you like.
+3. Open the unzipped folder and double-click **`run.bat`**.
+   - The first time, a window appears while Audio Preview sets itself up. This needs an internet connection and may take a minute or two. Later launches are quick.
 4. Click **Choose Folder** and select a folder that contains audio files.
 5. Double-click any file in the list to start listening.
+
+### Make a standalone app (optional)
+
+If you want a version of Audio Preview you can copy to another Windows computer without installing Python there:
+
+1. Double-click **`build.bat`** and wait for it to finish.
+2. Open the new **`dist\Audio Preview`** folder and double-click **`Audio Preview.exe`**.
+3. To use it on another computer, copy the whole **`Audio Preview`** folder, not just the `.exe` file.
 
 ## Features
 
@@ -23,6 +33,8 @@ It is handy for browsing sample packs, sound effects, voice recordings or music 
 - **Play and Pause** – pause playback and pick up again exactly where you left off.
 - **Seek bar** – shows how far through the file you are, along with the current time and total length. Drag the slider to jump to any second in the file.
 - **Volume control** – a slider to make playback louder or quieter.
+- **Keyboard shortcuts** – press Enter to play the selected file and Space to pause or resume.
+- **Remembers your settings** – the last folder you opened and your volume level are restored next time you start the app.
 
 ## How to Use
 
@@ -47,8 +59,18 @@ Drag the seek slider left or right and let go. Playback continues from that poin
 
 Drag the volume slider to the right to make it louder, or to the left to make it quieter.
 
+### Keyboard shortcuts
+
+| Key | Action |
+|-----|--------|
+| Enter | Play the selected file |
+| Space | Pause or resume |
+| Up / Down arrows | Move through the list |
+
 ## Troubleshooting
 
 - **My files don't appear in the list.** Check that they end in `.mp3`, `.wav` or `.ogg`. Files in sub-folders are not shown; choose that sub-folder directly instead.
 - **A file won't play.** The file may be damaged or saved in an unusual variant of the format. Try opening it in another player to check.
+- **`run.bat` says Python was not found.** Install Python from python.org and make sure **"Add Python to PATH"** is ticked, then double-click `run.bat` again.
+- **The first launch fails during setup.** Check your internet connection and double-click `run.bat` again.
 - **I can't hear anything.** Check the app's volume slider as well as your computer's volume and output device.
