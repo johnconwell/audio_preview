@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
 
 from .file_scanner import scan_folder
 from .player import PlayerController
+from .seek_slider import SeekSlider
+from .time_format import format_ms
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 
@@ -44,6 +46,18 @@ class MainWindow(QMainWindow):
         # File list
         self.file_list = QListWidget()
 
+        # Seek row
+        self.position_label = QLabel(format_ms(0))
+        self.duration_label = QLabel(format_ms(0))
+        self.seek_slider = SeekSlider()
+        self.seek_slider.setRange(0, 0)
+        self.seek_slider.setEnabled(False)
+        seek_row = QHBoxLayout()
+        seek_row.addWidget(self.position_label)
+        seek_row.addWidget(self.seek_slider, 1)
+        seek_row.addWidget(self.duration_label)
+        self._dragging = False
+
         # Transport controls
         style = self.style()
         self.play_button = QPushButton(
@@ -60,6 +74,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout()
         layout.addLayout(folder_row)
         layout.addWidget(self.file_list, 1)
+        layout.addLayout(seek_row)
         layout.addLayout(controls_row)
         central = QWidget()
         central.setLayout(layout)
@@ -73,6 +88,13 @@ class MainWindow(QMainWindow):
         self.pause_button.clicked.connect(self.player.pause)
         self.player.playbackStateChanged.connect(self._update_buttons)
         self.player.error.connect(self.show_error)
+
+        self.seek_slider.sliderPressed.connect(self._on_seek_pressed)
+        self.seek_slider.sliderMoved.connect(self._on_seek_moved)
+        self.seek_slider.sliderReleased.connect(self._on_seek_released)
+        self.player.durationChanged.connect(self._on_duration_changed)
+        self.player.positionChanged.connect(self._on_position_changed)
+        self.player.mediaStatusChanged.connect(self._on_media_status_changed)
 
         self._update_buttons()
 
@@ -119,3 +141,37 @@ class MainWindow(QMainWindow):
         has_media = self.player.has_media
         self.play_button.setEnabled(has_media and not playing)
         self.pause_button.setEnabled(has_media and playing)
+
+    # ------------------------------------------------------------------- seek
+    def _on_duration_changed(self, ms: int) -> None:
+        self.seek_slider.setRange(0, max(0, ms // 1000))
+        self.seek_slider.setEnabled(ms > 0)
+        self.duration_label.setText(format_ms(ms))
+
+    def _on_position_changed(self, ms: int) -> None:
+        if self._dragging:
+            return
+        self.seek_slider.setValue(ms // 1000)
+        self.position_label.setText(format_ms(ms))
+
+    def _on_seek_pressed(self) -> None:
+        self._dragging = True
+
+    def _on_seek_moved(self, seconds: int) -> None:
+        self.position_label.setText(format_ms(seconds * 1000))
+
+    def _on_seek_released(self) -> None:
+        self.player.seek(self.seek_slider.value() * 1000)
+        self._dragging = False
+
+    def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.player.stop()
+            self.seek_slider.setValue(0)
+            self.position_label.setText(format_ms(0))
+        elif status in (
+            QMediaPlayer.MediaStatus.NoMedia,
+            QMediaPlayer.MediaStatus.InvalidMedia,
+        ):
+            self._on_duration_changed(0)
+            self._on_position_changed(0)
