@@ -14,7 +14,7 @@ Audio Preview runs on Windows. You don't need to type any commands.
 2. Download this project (on GitHub, click **Code → Download ZIP**) and unzip it anywhere you like.
 3. Open the unzipped folder and double-click **`run.bat`**.
    - The first time, a black window appears while Audio Preview sets itself up. This needs an internet connection and may take a minute or two. The window closes by itself when the app opens. Later launches are quick.
-4. Click **Choose Folder** and select a folder that contains audio files.
+4. Open the **File** menu, click **Choose Folder...** and select a folder that contains audio files.
 5. Double-click any file in the list to start listening.
 
 ### Make a standalone app (optional)
@@ -27,33 +27,38 @@ If you want a version of Audio Preview you can copy to another Windows computer 
 
 ## Features
 
-- **Open a folder** – choose any folder on your computer and its audio files are listed automatically.
+- **Open a folder** – use **File > Choose Folder...** to pick any folder on your computer and its audio files are listed automatically.
 - **Supported formats** – MP3, WAV and OGG files.
 - **Double-click to play** – double-click a file in the list and it starts playing right away. Double-clicking another file switches to it.
-- **Play and Pause** – pause playback and pick up again exactly where you left off.
+- **Play and Pause** – select a file and click Play to hear it, or pause and pick up again exactly where you left off.
 - **Seek bar** – shows how far through the file you are, along with the current time and total length. Drag the slider, or click anywhere along it, to jump to any second in the file.
 - **Volume control** – a slider to make playback louder or quieter, with the level shown as a percentage.
 - **Keyboard shortcuts** – press Enter to play the selected file and Space to pause or resume.
+- **About** – see which version of Audio Preview you have.
 - **Remembers your settings** – the last folder you opened and your volume level are restored next time you start the app.
 
 ## How to Use
 
 ### Choosing a folder
 
-Click **Choose Folder** and browse to the folder that holds your sounds. Every MP3, WAV and OGG file in that folder is shown in the list. Other kinds of files are ignored. To look at a different folder, just click **Choose Folder** again.
+Open the **File** menu and click **Choose Folder...** (or press **Ctrl+O**), then browse to the folder that holds your sounds. Every MP3, WAV and OGG file in that folder is shown in the list. Other kinds of files are ignored. To look at a different folder, just choose **File > Choose Folder...** again.
 
 ### Playing a file
 
-Double-click a file in the list. The file is highlighted and begins playing from the start. If a file can't be played, a message appears at the bottom of the window.
+Double-click a file in the list. The file is highlighted and begins playing from the start.
+
+You can also click a file once to select it and then click **Play**. Selecting a file doesn't interrupt what's already playing; the new file starts when you click **Play**.
+
+If a file can't be played, a message appears at the bottom of the window.
 
 When a file finishes, playback stops and the seek bar goes back to the start. Click **Play** to hear it again.
 
 ### Pausing and resuming
 
 - Click **Pause** to stop playback without losing your place.
-- Click **Play** to continue from where you paused.
+- Click **Play** to continue from where you paused. If you've selected a different file in the meantime, **Play** starts that file instead.
 
-The Play and Pause buttons are greyed out until you've played a file.
+The Play and Pause buttons are greyed out until you've selected a file.
 
 ### Jumping to a different point
 
@@ -68,8 +73,14 @@ Drag the volume slider to the right to make it louder, or to the left to make it
 | Key | Action |
 |-----|--------|
 | Enter | Play the selected file |
-| Space | Pause or resume (if nothing has been played yet, plays the selected file) |
+| Space | Pause, or play (same as the Play button) |
+| Ctrl+O | Choose a folder |
+| Ctrl+Q | Close Audio Preview |
 | Up / Down arrows | Move through the list |
+
+### Finding the version
+
+Open the **About** menu and click **About Audio Preview** to see the version number and a short description of the app.
 
 ## Troubleshooting
 

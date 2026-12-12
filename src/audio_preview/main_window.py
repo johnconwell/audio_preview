@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
+import platform
+
+from PySide6 import __version__ as PYSIDE_VERSION
+from PySide6.QtCore import QSettings, Qt, qVersion
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -12,6 +15,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSlider,
     QStyle,
@@ -19,13 +23,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .file_scanner import scan_folder
+from . import __version__
+from .file_scanner import AUDIO_EXTENSIONS, scan_folder
 from .player import PlayerController
 from .seek_slider import SeekSlider
 from .time_format import format_ms
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 DEFAULT_VOLUME = 80
+APP_NAME = "Audio Preview"
 SETTINGS_FOLDER = "last_folder"
 SETTINGS_VOLUME = "volume"
 
@@ -33,19 +39,20 @@ SETTINGS_VOLUME = "volume"
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Audio Preview")
+        self.setWindowTitle(APP_NAME)
         self.resize(640, 480)
         self._folder: Path | None = None
         self.player = PlayerController(self)
 
+        self._create_menus()
+
         # Folder row
-        self.choose_folder_button = QPushButton("Choose Folder")
         self.folder_label = QLabel("No folder selected")
         self.folder_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
         folder_row = QHBoxLayout()
-        folder_row.addWidget(self.choose_folder_button)
+        folder_row.addWidget(QLabel("Folder:"))
         folder_row.addWidget(self.folder_label, 1)
 
         # File list
@@ -98,11 +105,13 @@ class MainWindow(QMainWindow):
         central.setLayout(layout)
         self.setCentralWidget(central)
 
-        self.statusBar().showMessage("Choose a folder to get started.")
+        self.statusBar().showMessage(
+            "Choose File > Choose Folder... to get started."
+        )
 
-        self.choose_folder_button.clicked.connect(self.choose_folder)
         self.file_list.itemDoubleClicked.connect(self.play_item)
-        self.play_button.clicked.connect(self.player.play)
+        self.file_list.currentItemChanged.connect(self._update_buttons)
+        self.play_button.clicked.connect(self.play)
         self.pause_button.clicked.connect(self.player.pause)
         self.player.playbackStateChanged.connect(self._update_buttons)
         self.player.error.connect(self.show_error)
@@ -127,6 +136,40 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self._restore_settings()
         self.file_list.setFocus()
+
+    # ------------------------------------------------------------------ menus
+    def _create_menus(self) -> None:
+        file_menu = self.menuBar().addMenu("&File")
+        self.choose_folder_action = QAction("&Choose Folder...", self)
+        self.choose_folder_action.setShortcut(QKeySequence.StandardKey.Open)
+        self.choose_folder_action.triggered.connect(self.choose_folder)
+        file_menu.addAction(self.choose_folder_action)
+        file_menu.addSeparator()
+        exit_action = QAction("E&xit", self)
+        exit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        exit_action.triggered.connect(self.close)
+        file_menu.addAction(exit_action)
+
+        about_menu = self.menuBar().addMenu("&About")
+        self.about_action = QAction(f"&About {APP_NAME}", self)
+        self.about_action.triggered.connect(self.show_about)
+        about_menu.addAction(self.about_action)
+
+    def show_about(self) -> None:
+        formats = ", ".join(
+            ext.lstrip(".").upper() for ext in sorted(AUDIO_EXTENSIONS)
+        )
+        QMessageBox.about(
+            self,
+            f"About {APP_NAME}",
+            f"<h3>{APP_NAME}</h3>"
+            f"<p>Version {__version__}</p>"
+            "<p>Browse a folder of sound files and listen to them "
+            "with a double-click.</p>"
+            f"<p>Supported formats: {formats}</p>"
+            f"<p><small>Python {platform.python_version()} &middot; "
+            f"PySide6 {PYSIDE_VERSION} &middot; Qt {qVersion()}</small></p>",
+        )
 
     # ----------------------------------------------------------------- folder
     def choose_folder(self) -> None:
@@ -166,13 +209,27 @@ class MainWindow(QMainWindow):
         if item is not None:
             self.play_item(item)
 
+    def _selected_path(self) -> Path | None:
+        item = self.file_list.currentItem()
+        return Path(item.data(PATH_ROLE)) if item is not None else None
+
+    def _selection_differs(self) -> bool:
+        """True if a file is selected that is not the one loaded in the player."""
+        selected = self._selected_path()
+        return selected is not None and selected != self.player.current_file
+
+    def play(self) -> None:
+        """Play the selected file, or resume the loaded one if it is selected."""
+        if self._selection_differs():
+            self.play_selected()
+        else:
+            self.player.play()
+
     def toggle_play_pause(self) -> None:
         if self.player.playback_state() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
-        elif self.player.has_media:
-            self.player.play()
         else:
-            self.play_selected()
+            self.play()
 
     def show_error(self, message: str) -> None:
         self.statusBar().showMessage(message)
@@ -182,7 +239,9 @@ class MainWindow(QMainWindow):
             self.player.playback_state() == QMediaPlayer.PlaybackState.PlayingState
         )
         has_media = self.player.has_media
-        self.play_button.setEnabled(has_media and not playing)
+        self.play_button.setEnabled(
+            self._selection_differs() or (has_media and not playing)
+        )
         self.pause_button.setEnabled(has_media and playing)
 
     # ------------------------------------------------------------------- seek
