@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QPushButton,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -42,9 +44,23 @@ class MainWindow(QMainWindow):
         # File list
         self.file_list = QListWidget()
 
+        # Transport controls
+        style = self.style()
+        self.play_button = QPushButton(
+            style.standardIcon(QStyle.StandardPixmap.SP_MediaPlay), "Play"
+        )
+        self.pause_button = QPushButton(
+            style.standardIcon(QStyle.StandardPixmap.SP_MediaPause), "Pause"
+        )
+        controls_row = QHBoxLayout()
+        controls_row.addWidget(self.play_button)
+        controls_row.addWidget(self.pause_button)
+        controls_row.addStretch(1)
+
         layout = QVBoxLayout()
         layout.addLayout(folder_row)
         layout.addWidget(self.file_list, 1)
+        layout.addLayout(controls_row)
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
@@ -53,7 +69,12 @@ class MainWindow(QMainWindow):
 
         self.choose_folder_button.clicked.connect(self.choose_folder)
         self.file_list.itemDoubleClicked.connect(self.play_item)
+        self.play_button.clicked.connect(self.player.play)
+        self.pause_button.clicked.connect(self.player.pause)
+        self.player.playbackStateChanged.connect(self._update_buttons)
         self.player.error.connect(self.show_error)
+
+        self._update_buttons()
 
     # ----------------------------------------------------------------- folder
     def choose_folder(self) -> None:
@@ -85,7 +106,16 @@ class MainWindow(QMainWindow):
         path = Path(item.data(PATH_ROLE))
         self.file_list.setCurrentItem(item)
         self.player.load_and_play(path)
+        self._update_buttons()
         self.statusBar().showMessage(f"Playing {path.name}")
 
     def show_error(self, message: str) -> None:
         self.statusBar().showMessage(message)
+
+    def _update_buttons(self, *_args) -> None:
+        playing = (
+            self.player.playback_state() == QMediaPlayer.PlaybackState.PlayingState
+        )
+        has_media = self.player.has_media
+        self.play_button.setEnabled(has_media and not playing)
+        self.pause_button.setEnabled(has_media and playing)
