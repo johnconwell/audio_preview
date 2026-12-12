@@ -53,18 +53,23 @@ audio_preview/
 ├── DESIGN_SPEC.md          This document
 ├── requirements.txt        Runtime dependencies (PySide6)
 ├── requirements-dev.txt    Build dependencies (PyInstaller)
+├── .gitattributes          Keeps CRLF line endings in .bat files
 ├── run.bat                 Sets up .venv if needed and launches the app
 ├── build.bat               Sets up .venv if needed and builds dist\Audio Preview\
 ├── audio_preview.spec      PyInstaller build configuration
+├── scripts/
+│   └── setup_env.bat       Shared: find Python, create .venv, install requirements
 ├── src/
 │   └── audio_preview/
 │       ├── __init__.py
 │       ├── __main__.py     Entry point: python -m audio_preview
 │       ├── main_window.py  MainWindow: layout and signal wiring
 │       ├── player.py       PlayerController: wraps QMediaPlayer/QAudioOutput
+│       ├── seek_slider.py  SeekSlider: QSlider that jumps to the clicked point
 │       ├── file_scanner.py Folder scanning and extension filtering
 │       └── time_format.py  Millisecond → "mm:ss" / "h:mm:ss" formatting
 └── tests/
+    ├── conftest.py         Puts src/ on the import path
     ├── test_file_scanner.py
     └── test_time_format.py
 ```
@@ -76,7 +81,9 @@ audio_preview/
 - **`file_scanner.scan_folder(path) -> list[Path]`**: pure function, no Qt. Returns regular files in `path` whose lower-cased suffix is in `{".mp3", ".wav", ".ogg"}`, sorted by `name.casefold()`.
 - **`time_format.format_ms(ms) -> str`**: pure function. Returns `mm:ss`, or `h:mm:ss` for durations of an hour or more. Negative/unknown values render as `00:00`.
 - **`PlayerController(QObject)`**: owns one `QMediaPlayer` and one `QAudioOutput`. Exposes `load_and_play(path)`, `play()`, `pause()`, `seek(ms)`, `set_volume(percent)`, and re-emits `positionChanged`, `durationChanged`, `playbackStateChanged`, `mediaStatusChanged` and an `error(str)` signal. Keeps Qt Multimedia details out of the window code.
-- **`MainWindow(QMainWindow)`**: builds the UI and connects widgets to the controller.
+- **`PlayerController` errors**: `QMediaPlayer.errorOccurred` is translated into a short, user-friendly message (`FormatError` → "may be damaged or in an unsupported format", `ResourceError` → "could not be opened").
+- **`SeekSlider(QSlider)`**: handles left-button press/move/release itself. A press moves the handle straight to the clicked point and starts a drag (`setSliderDown(True)` → `sliderPressed`); moves call `setSliderPosition` (→ `sliderMoved`); release ends the drag (→ `sliderReleased`). This avoids relying on the handle being under the cursor after a jump, which fails for short files where the value rounds to a whole second far from the click.
+- **`MainWindow(QMainWindow)`**: builds the UI, connects widgets to the controller, handles keyboard shortcuts and saves/restores settings.
 
 ### 5.2 Window layout
 
@@ -89,7 +96,7 @@ audio_preview/
 │ hat_loop.mp3                                   │
 ├───────────────────────────────────────────────┤
 │ 00:42 ━━━━━━━━━●──────────────────── 02:15     │
-│ [▶ Play] [❚❚ Pause]         Volume ━━━━●──     │
+│ [▶ Play] [❚❚ Pause]    Volume ━━━━●──  80%     │
 ├───────────────────────────────────────────────┤
 │ Status bar: now playing / errors               │
 └───────────────────────────────────────────────┘
@@ -106,19 +113,42 @@ audio_preview/
 | Seek slider | `sliderPressed` | set `_dragging = True` |
 | Seek slider | `sliderMoved` | update time label preview only |
 | Seek slider | `sliderReleased` | `controller.seek(value * 1000)`; `_dragging = False` |
-| Volume slider (0–100) | `valueChanged` | `controller.set_volume(value)` → `QAudioOutput.setVolume(value / 100)` |
+| Volume slider (0–100) | `valueChanged` | `controller.set_volume(value)` → `QAudioOutput.setVolume(value / 100)`; update percentage label |
 | Player | `durationChanged(ms)` | slider range `0 … ms // 1000`; update total-time label |
 | Player | `positionChanged(ms)` | if not `_dragging`: slider value `ms // 1000`; update current-time label |
-| Player | `mediaStatusChanged` | on `EndOfMedia`: stop and reset slider to 0 |
+| Player | `mediaStatusChanged` | on `EndOfMedia`: stop and reset slider to 0; on `NoMedia`/`InvalidMedia`: reset slider and labels |
+| Player | `playbackStateChanged` | enable/disable Play and Pause |
+| Enter / Return (file list focused) | `QShortcut.activated` | play the selected item |
+| Space (anywhere in window) | `QShortcut.activated` | pause if playing; otherwise play the loaded file, or the selected item if none is loaded |
+| Window | `closeEvent` | save settings, stop playback |
 | Player | `error` | show message in status bar |
 
-The seek slider works in whole seconds (FR-6); a click on the slider track should also jump to that position (handled by a small `QSlider` subclass or by applying `setValue` + seek on `actionTriggered`).
+The seek slider works in whole seconds (FR-6); a click anywhere on the track jumps to that position (see `SeekSlider`).
 
 Default volume is 80 %.
+
+### 5.4 Settings
+
+Stored with `QSettings` (organization "AudioPreview", application "Audio Preview"; on Windows this is the registry under `HKEY_CURRENT_USER\Software\AudioPreview\Audio Preview`).
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `last_folder` | Folder loaded at startup, if it still exists | none |
+| `volume` | Volume slider value, 0–100 | 80 |
+
+### 5.5 Batch files
+
+- `scripts\setup_env.bat` is called by both `run.bat` and `build.bat` with one or more requirements files. It looks for Python 3.10+ via `py -3`, then `python` (a version check also rejects the Microsoft Store `python` placeholder), creates `.venv` if `.venv\Scripts\python.exe` is missing, and installs each requirements file.
+- Change detection: after a successful install, the requirements file is copied to `.venv\<name>.installed`. On later runs `fc /b` compares the two; any difference triggers a reinstall. (Content comparison was used instead of the timestamp comparison originally planned because batch files cannot compare file times reliably.)
+- `run.bat` launches the app with `start "" .venv\Scripts\pythonw.exe -m audio_preview` (with `PYTHONPATH=src`) so the console window closes immediately; on failure it stays open with `pause`.
+- `build.bat` deletes `build\` and `dist\`, runs `python -m PyInstaller audio_preview.spec --noconfirm --clean`, checks that `dist\Audio Preview\Audio Preview.exe` exists, and always ends with `pause` so the result can be read.
+- Batch files are stored in Git with CRLF line endings and marked `-text` in `.gitattributes`, so they keep CRLF in clones and in GitHub ZIP downloads.
 
 ## 6. Implementation Plan
 
 Each step should leave the app in a runnable state and be committed separately.
+
+**Status:** steps 1–11 are implemented. Outstanding: running `run.bat` and `build.bat` on a real Windows machine and testing the built `.exe` on a PC without Python (step 10). Development so far was verified on Linux (see §7).
 
 1. **Project skeleton and dependencies**
    - Create the `src/audio_preview/` package with an empty `__init__.py` and a `__main__.py` that opens an empty `QMainWindow` titled "Audio Preview".
@@ -128,7 +158,8 @@ Each step should leave the app in a runnable state and be committed separately.
    - Change to the batch file's own folder (`cd /d "%~dp0"`) so it works when double-clicked from Explorer.
    - Look for Python (`py -3` launcher first, then `python`). If not found, print a clear message telling the user to install Python 3.10+ from python.org with "Add Python to PATH" ticked, then `pause` and exit.
    - If `.venv\` does not exist, create it (`-m venv .venv`) and install `requirements.txt` into it, printing "First-time setup, this may take a minute…".
-   - Reinstall requirements when `requirements.txt` is newer than a marker file (`.venv\installed.marker`), so dependency changes are picked up automatically.
+   - Reinstall requirements when `requirements.txt` has changed since the last install, so dependency changes are picked up automatically (implemented as a content comparison, see §5.5).
+   - The Python detection and `.venv` setup live in `scripts\setup_env.bat` from this step on, so `build.bat` can reuse them.
    - Launch the app with `.venv\Scripts\pythonw.exe -m audio_preview` (with `src` on `PYTHONPATH`) so no console window stays open.
    - On any setup failure, keep the console open (`pause`) so the user can read the error.
 
@@ -162,7 +193,7 @@ Each step should leave the app in a runnable state and be committed separately.
 10. **`build.bat` – one-click standalone build**
     - Add `requirements-dev.txt` containing `pyinstaller`.
     - Add `audio_preview.spec`: one-folder, windowed (no console) build named "Audio Preview", entry point `src/audio_preview/__main__.py`, collecting the PySide6 Qt Multimedia plugins and FFmpeg libraries.
-    - `build.bat` reuses the same Python-detection and `.venv` setup logic as `run.bat` (shared via a small `scripts\setup_env.bat` called from both), installs `requirements-dev.txt`, deletes old `build\` and `dist\` folders, runs `pyinstaller audio_preview.spec --noconfirm`, and finishes with a message pointing to `dist\Audio Preview\Audio Preview.exe` before `pause`.
+    - `build.bat` reuses the same Python-detection and `.venv` setup logic as `run.bat` (`scripts\setup_env.bat`, added in step 2), installs `requirements-dev.txt`, deletes old `build\` and `dist\` folders, runs `pyinstaller audio_preview.spec --noconfirm`, and finishes with a message pointing to `dist\Audio Preview\Audio Preview.exe` before `pause`.
     - Verify the built `.exe` runs on a Windows machine without Python installed and plays all three formats.
 
 11. **Documentation update**
@@ -171,5 +202,18 @@ Each step should leave the app in a runnable state and be committed separately.
 
 ## 7. Testing
 
-- **Automated:** `pytest` unit tests for `file_scanner` and `time_format` (pure Python, no audio device needed).
+- **Automated:** `pytest` unit tests for `file_scanner` and `time_format` (pure Python, no audio device needed). Run with `.venv\Scripts\python -m pip install pytest` once, then `.venv\Scripts\python -m pytest`.
 - **Manual:** the playback checklist in step 9, run from source via `run.bat` and again against the PyInstaller build from step 10.
+
+### Verification done so far (Linux, PySide6 6.12, Qt offscreen platform)
+
+- All three formats load, report the correct duration and play: MP3 (CBR and VBR), WAV (16-bit and 24-bit) and OGG Vorbis.
+- Clicking at 75 % of the seek bar lands on the expected second for every format, including a 6-second file.
+- During a drag the slider and time label are not moved by playback; the seek is applied on release.
+- At the end of a track playback stops, the slider resets to 0, and Play restarts the track.
+- A corrupt `.mp3` shows "Can't play corrupt.mp3: the file may be damaged or in an unsupported format." and the list remains usable.
+- Enter, Space, Up/Down work as documented, including Space while a button has focus.
+- Last folder and volume are restored on the next start.
+- `audio_preview.spec` builds a working one-folder app with PyInstaller 6, including Qt's FFmpeg libraries.
+
+Not yet verified: the batch files themselves and the Windows build, which need a Windows machine.

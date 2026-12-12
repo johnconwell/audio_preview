@@ -13,7 +13,7 @@ Audio Preview runs on Windows. You don't need to type any commands.
 1. Install **Python 3.10 or newer** from [python.org](https://www.python.org/downloads/). During installation, tick **"Add Python to PATH"**.
 2. Download this project (on GitHub, click **Code → Download ZIP**) and unzip it anywhere you like.
 3. Open the unzipped folder and double-click **`run.bat`**.
-   - The first time, a window appears while Audio Preview sets itself up. This needs an internet connection and may take a minute or two. Later launches are quick.
+   - The first time, a black window appears while Audio Preview sets itself up. This needs an internet connection and may take a minute or two. The window closes by itself when the app opens. Later launches are quick.
 4. Click **Choose Folder** and select a folder that contains audio files.
 5. Double-click any file in the list to start listening.
 
@@ -21,7 +21,7 @@ Audio Preview runs on Windows. You don't need to type any commands.
 
 If you want a version of Audio Preview you can copy to another Windows computer without installing Python there:
 
-1. Double-click **`build.bat`** and wait for it to finish.
+1. Double-click **`build.bat`** and wait for it to finish. This can take a few minutes. When it says **Build finished**, press any key to close the window.
 2. Open the new **`dist\Audio Preview`** folder and double-click **`Audio Preview.exe`**.
 3. To use it on another computer, copy the whole **`Audio Preview`** folder, not just the `.exe` file.
 
@@ -31,8 +31,8 @@ If you want a version of Audio Preview you can copy to another Windows computer 
 - **Supported formats** – MP3, WAV and OGG files.
 - **Double-click to play** – double-click a file in the list and it starts playing right away. Double-clicking another file switches to it.
 - **Play and Pause** – pause playback and pick up again exactly where you left off.
-- **Seek bar** – shows how far through the file you are, along with the current time and total length. Drag the slider to jump to any second in the file.
-- **Volume control** – a slider to make playback louder or quieter.
+- **Seek bar** – shows how far through the file you are, along with the current time and total length. Drag the slider, or click anywhere along it, to jump to any second in the file.
+- **Volume control** – a slider to make playback louder or quieter, with the level shown as a percentage.
 - **Keyboard shortcuts** – press Enter to play the selected file and Space to pause or resume.
 - **Remembers your settings** – the last folder you opened and your volume level are restored next time you start the app.
 
@@ -44,27 +44,31 @@ Click **Choose Folder** and browse to the folder that holds your sounds. Every M
 
 ### Playing a file
 
-Double-click a file in the list. The file is highlighted and begins playing from the start.
+Double-click a file in the list. The file is highlighted and begins playing from the start. If a file can't be played, a message appears at the bottom of the window.
+
+When a file finishes, playback stops and the seek bar goes back to the start. Click **Play** to hear it again.
 
 ### Pausing and resuming
 
 - Click **Pause** to stop playback without losing your place.
 - Click **Play** to continue from where you paused.
 
+The Play and Pause buttons are greyed out until you've played a file.
+
 ### Jumping to a different point
 
-Drag the seek slider left or right and let go. Playback continues from that point. The time display next to the slider shows the current position and the length of the file.
+Drag the seek slider left or right and let go, or simply click the point you want. Playback continues from that point. The time display next to the slider shows the current position and the length of the file.
 
 ### Changing the volume
 
-Drag the volume slider to the right to make it louder, or to the left to make it quieter.
+Drag the volume slider to the right to make it louder, or to the left to make it quieter. The volume starts at 80% the first time you use the app, and after that it remembers the level you left it at.
 
 ### Keyboard shortcuts
 
 | Key | Action |
 |-----|--------|
 | Enter | Play the selected file |
-| Space | Pause or resume |
+| Space | Pause or resume (if nothing has been played yet, plays the selected file) |
 | Up / Down arrows | Move through the list |
 
 ## Troubleshooting
@@ -73,4 +77,5 @@ Drag the volume slider to the right to make it louder, or to the left to make it
 - **A file won't play.** The file may be damaged or saved in an unusual variant of the format. Try opening it in another player to check.
 - **`run.bat` says Python was not found.** Install Python from python.org and make sure **"Add Python to PATH"** is ticked, then double-click `run.bat` again.
 - **The first launch fails during setup.** Check your internet connection and double-click `run.bat` again.
+- **`build.bat` says it could not remove the old dist folder.** Close Audio Preview if it's running from the `dist` folder, then try again.
 - **I can't hear anything.** Check the app's volume slider as well as your computer's volume and output device.
